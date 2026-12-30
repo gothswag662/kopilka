@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light" data-accent="blue">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Копилка — накопления</title>
+<meta name="description" content="Копилка: цель накопления, поступления по процентам, расходы и история. Данные хранятся только на устройстве.">
+
+<!-- PWA / установка на экран «Домой» (iPhone) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Копилка">
+<meta name="theme-color" content="#f2f2f7">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+
+<script>
+/* Применяем сохранённую тему/акцент до первой отрисовки, чтобы не было вспышки */
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('kopilka-state-v1') || '{}');
+    var st = s.settings || {};
+    var theme = st.theme || 'auto';
+    var resolved = theme === 'auto'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : theme;
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.dataset.themeMode = theme;
+    document.documentElement.dataset.accent = st.accent || 'blue';
+  } catch (e) { /* оставим значения по умолчанию */ }
+})();
+</script>
+
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Фон: мягкие цветные пятна в цвете акцента -->
+<div class="bg" aria-hidden="true">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+</div>
+
+<div class="app">
+
+  <!-- Шапка -->
+  <header class="header">
+    <div class="brand">
+      <div class="logo-art" aria-hidden="true"><span>₽</span></div>
+      <div class="brand-text">
+        <h1>Копилка</h1>
+        <p>Накопления</p>
+      </div>
+    </div>
+    <button id="btnSettings" class="icon-btn glass" type="button" aria-label="Настройки">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/>
+        <circle cx="15" cy="7" r="2.2"/>
+        <circle cx="9" cy="12" r="2.2"/>
+        <circle cx="17" cy="17" r="2.2"/>
+      </svg>
+    </button>
+  </header>
+
+  <!-- Баланс и цель -->
+  <section class="card glass balance-card" aria-label="Баланс накоплений">
+    <div class="balance-label">Накоплено</div>
+    <div id="balanceAmount" class="balance-amount">0 ₽</div>
+
+    <!-- Цель указана -->
+    <div id="goalBlock" class="goal-block" hidden>
+      <div class="ring-wrap" role="img" aria-label="Прогресс цели">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="ring-track" cx="50" cy="50" r="42"></circle>
+          <circle id="goalRingFg" class="ring-fg" cx="50" cy="50" r="42"></circle>
+        </svg>
+        <div id="goalPercent" class="ring-center">0%</div>
+      </div>
+      <div class="goal-text">
+        <div id="goalName" class="goal-name">Моя цель</div>
+        <div id="goalProgressText" class="goal-sub">из 0 ₽</div>
+        <div id="goalLeftText" class="goal-left"></div>
+      </div>
+      <button id="editGoalBtn" class="goal-edit" type="button" aria-label="Изменить цель">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Цель не указана -->
+    <div id="noGoalBlock" class="no-goal">
+      <div class="no-goal-text">
+        <div class="goal-name">Без цели — просто копить</div>
+        <div class="goal-sub">Можно указать сумму, к которой идёте</div>
+      </div>
+      <button id="setGoalBtn" class="chip-accent" type="button">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+        </svg>
+        Указать цель
+      </button>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div id="statIncome" class="stat-value">0 ₽</div>
+        <div class="stat-label">Поступило всего</div>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat">
+        <div id="statSaved" class="stat-value">0 ₽</div>
+        <div class="stat-label">Отложено всего</div>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat">
+        <div id="statExpense" class="stat-value">0 ₽</div>
+        <div class="stat-label">Потрачено</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Действия -->
+  <div class="actions">
+    <button id="btnIncome" class="btn btn-primary" type="button">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Поступление
+    </button>
+    <button id="btnExpense" class="btn btn-glass glass" type="button">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+      Расход
+    </button>
+  </div>
+
+  <!-- История -->
+  <section class="history" aria-label="История">
+    <div class="section-head">
+      <h2>История</h2>
+      <span id="entryCount" class="section-count"></span>
+    </div>
+
+    <div id="emptyState" class="card glass empty-state">
+      <div class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9.5 12 4l9 5.5V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20Z"/>
+          <path d="M3 9.5h18M12 4v5.5"/>
+        </svg>
+      </div>
+      <div class="empty-title">Пока ничего нет</div>
+      <p class="empty-text">Добавьте первое поступление: укажите сумму, откуда пришли деньги и какой процент отложить.</p>
+      <button id="btnEmptyIncome" class="chip-accent" type="button">Добавить поступление</button>
+    </div>
+
+    <div id="historyList"></div>
+  </section>
+
+  <p class="foot-note">Данные хранятся только на этом устройстве</p>
+</div>
+
+<!-- Подсказка установки на iPhone -->
+<div id="installBanner" class="install-banner glass-strong" hidden>
+  <div class="install-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>
+    </svg>
+  </div>
+  <p class="install-text">Установить на экран «Домой»: нажмите <strong>«Поделиться»</strong> и выберите <strong>«На экран Домой»</strong></p>
+  <button id="installClose" class="icon-btn small" type="button" aria-label="Закрыть подсказку">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+</div>
+
+<!-- Шторка: поступление -->
+<div id="incomeBackdrop" class="sheet-backdrop" aria-hidden="true">
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="incomeTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 id="incomeTitle">Новое поступление</h3>
+      <button class="icon-btn sheet-close" type="button" data-close aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <label class="field-label" for="incomeAmount">Сумма поступления</label>
+    <div class="amount-field">
+      <input id="incomeAmount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" placeholder="0 ₽" aria-label="Сумма поступления в рублях">
+    </div>
+    <div class="quick-chips">
+      <button class="quick-chip" type="button" data-add-to="incomeAmount" data-add="1000">+1 000 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="incomeAmount" data-add="5000">+5 000 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="incomeAmount" data-add="10000">+10 000 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="incomeAmount" data-add="50000">+50 000 ₽</button>
+    </div>
+
+    <div class="field-label-row">
+      <span class="field-label" id="sourceLabel">Откуда деньги</span>
+      <button id="btnToggleSourceForm" class="text-btn" type="button">+ Новый источник</button>
+    </div>
+    <div id="sourceChips" class="source-chips" role="group" aria-labelledby="sourceLabel"></div>
+
+    <div id="sourceForm" class="source-form" hidden>
+      <input id="sourceName" class="text-input" type="text" maxlength="30" autocomplete="off" placeholder="Название, например «Работа»" aria-label="Название нового источника">
+      <div class="field-label mini">Иконка</div>
+      <div id="iconPicker" class="icon-picker" role="group" aria-label="Выбор иконки источника"></div>
+      <div class="field-label mini">Цвет</div>
+      <div id="sourceColorPicker" class="color-picker" role="group" aria-label="Выбор цвета источника"></div>
+      <div class="source-form-btns">
+        <button id="btnSaveSource" class="btn btn-primary btn-small" type="button">Сохранить источник</button>
+        <button id="btnCancelSource" class="btn btn-glass glass btn-small" type="button">Отмена</button>
+      </div>
+    </div>
+
+    <div class="field-label" id="percentLabel">Сколько отложить</div>
+    <div id="percentGrid" class="percent-grid" role="group" aria-labelledby="percentLabel"></div>
+
+    <div class="preview-card">
+      <div class="preview-item">
+        <span class="preview-label">Отложится</span>
+        <span id="previewSaved" class="preview-value accent">0 ₽</span>
+      </div>
+      <div class="preview-divider"></div>
+      <div class="preview-item">
+        <span class="preview-label">Останется</span>
+        <span id="previewLeft" class="preview-value">0 ₽</span>
+      </div>
+    </div>
+
+    <button id="btnSaveIncome" class="btn btn-primary btn-sticky" type="button" disabled>Добавить поступление</button>
+  </section>
+</div>
+
+<!-- Шторка: расход -->
+<div id="expenseBackdrop" class="sheet-backdrop" aria-hidden="true">
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="expenseTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 id="expenseTitle">Расход из копилки</h3>
+      <button class="icon-btn sheet-close" type="button" data-close aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <label class="field-label" for="expenseAmount">Сумма расхода</label>
+    <div class="amount-field">
+      <input id="expenseAmount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" placeholder="0 ₽" aria-label="Сумма расхода в рублях">
+    </div>
+    <div class="quick-chips">
+      <button class="quick-chip" type="button" data-add-to="expenseAmount" data-add="500">+500 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="expenseAmount" data-add="1000">+1 000 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="expenseAmount" data-add="5000">+5 000 ₽</button>
+    </div>
+
+    <label class="field-label" for="expenseNote">На что потратили</label>
+    <input id="expenseNote" class="text-input" type="text" maxlength="60" autocomplete="off" placeholder="Например, продукты или подарок" aria-label="На что потратили">
+
+    <div class="preview-card">
+      <div class="preview-item">
+        <span class="preview-label">Спишется</span>
+        <span id="previewExpenseAmount" class="preview-value expense">0 ₽</span>
+      </div>
+      <div class="preview-divider"></div>
+      <div class="preview-item">
+        <span class="preview-label">Останется в копилке</span>
+        <span id="previewExpenseLeft" class="preview-value">0 ₽</span>
+      </div>
+    </div>
+    <p id="expenseError" class="form-error" hidden>Сумма больше накопленного. Сначала отложите ещё.</p>
+
+    <button id="btnSaveExpense" class="btn btn-primary btn-sticky" type="button" disabled>Списать расход</button>
+  </section>
+</div>
+
+<!-- Шторка: настройки -->
+<div id="settingsBackdrop" class="sheet-backdrop" aria-hidden="true">
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 id="settingsTitle">Настройки</h3>
+      <button class="icon-btn sheet-close" type="button" data-close aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="field-label">Тема оформления</div>
+    <div class="segmented" role="group" aria-label="Тема оформления">
+      <button type="button" class="segmented-btn" data-theme-val="auto">Авто</button>
+      <button type="button" class="segmented-btn" data-theme-val="light">Светлая</button>
+      <button type="button" class="segmented-btn" data-theme-val="dark">Тёмная</button>
+    </div>
+
+    <div class="field-label">Акцентный цвет</div>
+    <div id="accentGrid" class="accent-grid" role="group" aria-label="Акцентный цвет"></div>
+
+    <div class="field-label">Прочее</div>
+    <button id="btnOpenGoalFromSettings" class="settings-row" type="button">
+      <span class="settings-row-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
+      </span>
+      <span class="settings-row-text">Цель накопления</span>
+      <span id="settingsGoalValue" class="settings-row-value">Не указана</span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chevron" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
+
+    <div class="info-card">
+      <p>Тема «Авто» следует за системной темой iPhone. Все записи хранятся только на этом устройстве и доступны офлайн.</p>
+    </div>
+  </section>
+</div>
+
+<!-- Шторка: цель -->
+<div id="goalBackdrop" class="sheet-backdrop" aria-hidden="true">
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 id="goalTitle">Цель накопления</h3>
+      <button class="icon-btn sheet-close" type="button" data-close aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <label class="field-label" for="goalNameInput">Название цели</label>
+    <input id="goalNameInput" class="text-input" type="text" maxlength="40" autocomplete="off" placeholder="Например, новый телефон" aria-label="Название цели">
+
+    <label class="field-label" for="goalAmountInput">Сколько хотите накопить</label>
+    <div class="amount-field">
+      <input id="goalAmountInput" class="amount-input" type="text" inputmode="numeric" autocomplete="off" placeholder="0 ₽" aria-label="Сумма цели в рублях">
+    </div>
+    <div class="quick-chips">
+      <button class="quick-chip" type="button" data-add-to="goalAmountInput" data-add="10000">+10 000 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="goalAmountInput" data-add="50000">+50 000 ₽</button>
+      <button class="quick-chip" type="button" data-add-to="goalAmountInput" data-add="100000">+100 000 ₽</button>
+    </div>
+    <p id="goalError" class="form-error" hidden>Укажите сумму больше нуля или уберите цель.</p>
+    <p class="hint-text">Оставьте поле пустым и нажмите «Убрать цель», чтобы копить просто так, без суммы.</p>
+
+    <button id="btnSaveGoal" class="btn btn-primary btn-sticky" type="button">Сохранить цель</button>
+    <button id="btnRemoveGoal" class="btn btn-danger-ghost" type="button">Убрать цель</button>
+  </section>
+</div>
+
+<!-- Шторка: подтверждение удаления -->
+<div id="deleteBackdrop" class="sheet-backdrop" aria-hidden="true">
+  <section class="sheet confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="confirm-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 7h16M10 11v6M14 11v6M6.5 7l1 12a2 2 0 0 0 2 1.8h5A2 2 0 0 0 17.5 19l1-12M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2"/>
+      </svg>
+    </div>
+    <h3 id="deleteTitle" class="confirm-title">Удалить поступление?</h3>
+    <p id="deleteText" class="confirm-text"></p>
+    <div class="confirm-actions">
+      <button id="btnCancelDelete" class="btn btn-glass glass" type="button" data-close>Отмена</button>
+      <button id="btnConfirmDelete" class="btn btn-danger" type="button">Удалить</button>
+    </div>
+  </section>
+</div>
+
+<!-- Тост -->
+<div id="toast" class="toast glass-strong" role="status" aria-live="polite">
+  <span class="toast-check" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>
+  </span>
+  <span id="toastText"></span>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
